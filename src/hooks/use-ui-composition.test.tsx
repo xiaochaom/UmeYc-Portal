@@ -1,43 +1,48 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-const selectedCompositionFn = vi.fn(() => ({
-  releaseComposition: vi.fn(),
-}));
+const findExport = vi.hoisted(() => vi.fn());
+vi.mock('@decky/ui', () => ({ findModuleExport: findExport }));
 
-vi.mock('@decky/ui', () => ({
-  findModuleChild: vi.fn((predicate: (m: unknown) => unknown) => {
-    predicate('not-an-object');
-
-    const wrongModule = { nope: () => 'not-a-match' };
-    const matchedModule = {
-      useComp: function useComp() {
-        return 'AddMinimumCompositionStateRequest ChangeMinimumCompositionStateRequest RemoveMinimumCompositionStateRequest';
-      },
-    };
-
-    const candidate = predicate(wrongModule) ?? predicate(matchedModule);
-    return candidate ? selectedCompositionFn : selectedCompositionFn;
-  }),
-}));
+const composition = () =>
+  'AddMinimumCompositionStateRequest ChangeMinimumCompositionStateRequest RemoveMinimumCompositionStateRequest';
+const store = () =>
+  'm_mapCompositionStateRequests AddMinimumCompositionStateRequest ChangeMinimumCompositionStateRequest RemoveMinimumCompositionStateRequest';
 
 describe('useUIComposition', () => {
-  it('calls located composition function with requested composition', async () => {
-    const module = await import('./use-ui-composition');
-
-    module.useUIComposition(module.UIComposition.Overlay);
-
-    expect(selectedCompositionFn).toHaveBeenCalledWith(module.UIComposition.Overlay);
+  afterEach(() => {
+    vi.resetModules();
+    vi.unstubAllGlobals();
+    findExport.mockReset();
   });
 
-  it('proxy requests notification composition', async () => {
-    const module = await import('./use-ui-composition');
-    const spy = vi
-      .spyOn(module, 'useUIComposition')
-      .mockReturnValue({ releaseComposition: vi.fn() });
+  it('prefers the exported hook and excludes the composition store', async () => {
+    const hook = vi.fn();
+    const findScopeDetailsByVar = vi.fn();
+    vi.stubGlobal('DFL', { findScopeDetailsByVar });
+    findExport.mockImplementation((matches) => {
+      expect([null, store, composition].find(matches)).toBe(composition);
+      return hook;
+    });
+    const { useUIComposition, UIComposition } = await import('./use-ui-composition');
+    useUIComposition(UIComposition.Overlay);
+    expect(hook).toHaveBeenCalledWith(UIComposition.Overlay);
+    expect(findScopeDetailsByVar).not.toHaveBeenCalled();
+  });
 
-    render(<module.UICompositionProxy />);
+  it('requests notification composition from a scope-only Steam hook', async () => {
+    const hook = vi.fn();
+    vi.stubGlobal('DFL', {
+      findScopeDetailsByVar: (matches: (value: unknown) => boolean) =>
+        matches(composition) ? [{}, hook, 'name', 'id'] : [],
+    });
+    const { UICompositionProxy, UIComposition } = await import('./use-ui-composition');
+    render(<UICompositionProxy />);
+    expect(hook).toHaveBeenCalledWith(UIComposition.Notification);
+  });
 
-    expect(spy).toHaveBeenCalledWith(module.UIComposition.Notification);
+  it('keeps rendering when neither lookup is available', async () => {
+    const { UICompositionProxy } = await import('./use-ui-composition');
+    expect(() => render(<UICompositionProxy />)).not.toThrow();
   });
 });

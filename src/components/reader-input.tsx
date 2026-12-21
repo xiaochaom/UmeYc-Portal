@@ -1,4 +1,4 @@
-import { findModuleExport } from '@decky/ui';
+import { findSteamHook } from '../lib/steam-hook';
 import { callable, toaster } from '@decky/api';
 import { useEffect, useRef, useState } from 'react';
 import { getActiveControllerIndex } from '../lib/controller';
@@ -9,9 +9,8 @@ interface AxesState {
 }
 
 // Steam starts/stops its native raw controller feed inside this hook.
-const useAxesFeed: ((index: number) => AxesState | undefined) | undefined = findModuleExport(
-  (value: unknown) =>
-    typeof value === 'function' && value.toString().includes('useControllerAxesFeed'),
+const useAxesFeed = findSteamHook<(index: number) => AxesState | undefined>((source) =>
+  source.includes('useControllerAxesFeed'),
 );
 interface ButtonState {
   bLeftBumper?: boolean;
@@ -21,9 +20,8 @@ interface ButtonState {
   bRightTrigger?: boolean;
   bLeftTrigger?: boolean;
 }
-const useButtonFeed: ((index: number) => ButtonState | undefined) | undefined = findModuleExport(
-  (value: unknown) =>
-    typeof value === 'function' && value.toString().includes('useControllerButtonFeed'),
+const useButtonFeed = findSteamHook<(index: number) => ButtonState | undefined>((source) =>
+  source.includes('useControllerButtonFeed'),
 );
 
 const fullscreenWeb = callable<[url: string, title: string], void>('toggle_web_fullscreen');
